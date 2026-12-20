@@ -15,7 +15,8 @@ import streamlit as st
 st.set_page_config(
     page_title="Rice Husk Ash Concrete Strength Predictor",
     page_icon="🌾",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="collapsed"
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -25,35 +26,34 @@ M2_MODEL_PATH = BASE_DIR / "M2_XGBoost.pkl"
 
 
 # ============================================================
-# MODEL INPUT FEATURES
-# IMPORTANT: Must match the original training feature order.
+# EXACT FEATURE NAMES FROM YOUR TRAINED MODELS
 # ============================================================
 
 M1_FEATURES = [
-    "W/B",
-    "OPC",
-    "RHA",
-    "Coarse Aggregate",
-    "Fine Aggregate",
-    "Superplasticizer",
-    "Curing_Age"
+    "w/b(-)",
+    "OPC (Kg/m3)",
+    "Rice Husk Ash  (Kg/m3)",
+    "Course Aggregate ((Kg/m3)",
+    "Fine Aggregate   (Kg/m3)",
+    "Superplasticizer  (Kg/m3)",
+    "Test age(t)"
 ]
 
 M2_FEATURES = [
-    "W/B",
-    "OPC",
-    "RHA",
-    "Coarse Aggregate",
-    "Fine Aggregate",
-    "Superplasticizer",
-    "Curing_Age",
-    "CaO",
-    "SiO2",
-    "Al2O3",
-    "Fe2O3",
-    "MgO",
-    "LOI",
-    "BET"
+    "w/b(-)",
+    "OPC (Kg/m3)",
+    "Rice Husk Ash  (Kg/m3)",
+    "Course Aggregate ((Kg/m3)",
+    "Fine Aggregate   (Kg/m3)",
+    "Superplasticizer  (Kg/m3)",
+    "Test age(t)",
+    "CaO (%)",
+    "SiO2 (%)",
+    "Al2O3 (%)",
+    "Fe2O3 (%)",
+    "MgO (%)",
+    "LOI (%)",
+    "BET (m2/g)"
 ]
 
 
@@ -66,7 +66,7 @@ def load_model(path):
 
     if not path.exists():
         raise FileNotFoundError(
-            f"Model file not found: {path.name}"
+            f"Missing model file: {path.name}"
         )
 
     with open(path, "rb") as file:
@@ -82,28 +82,36 @@ try:
 
     models_loaded = True
 
-except Exception as e:
+except Exception as error:
 
     models_loaded = False
     model_m1 = None
     model_m2 = None
 
-    st.error(f"Model loading error: {e}")
+    st.error(f"Model loading error: {error}")
+
+
+# ============================================================
+# VERIFY MODEL FEATURES
+# ============================================================
+
+def verify_model(model, expected_features, model_name):
+
+    actual_features = list(model.feature_names_in_)
+
+    if actual_features != expected_features:
+        raise ValueError(
+            f"{model_name} feature names or order do not match."
+        )
 
 
 # ============================================================
 # PREDICTION FUNCTION
 # ============================================================
 
-def predict_strength(model, values, features):
+def predict_strength(model, values, features, model_name):
 
-    expected = getattr(model, "n_features_in_", None)
-
-    if expected is not None and expected != len(features):
-        raise ValueError(
-            f"Model expects {expected} features, "
-            f"but application provides {len(features)}."
-        )
+    verify_model(model, features, model_name)
 
     input_data = pd.DataFrame(
         [values],
@@ -112,7 +120,12 @@ def predict_strength(model, values, features):
 
     prediction = model.predict(input_data)
 
-    return float(np.asarray(prediction).reshape(-1)[0])
+    result = float(np.asarray(prediction).reshape(-1)[0])
+
+    if not np.isfinite(result):
+        raise ValueError("Invalid prediction returned by model.")
+
+    return result
 
 
 # ============================================================
@@ -125,15 +138,16 @@ st.markdown("""
 .stApp {
     background: linear-gradient(
         135deg,
-        #edf7ff,
-        #ffffff,
-        #eaf8ef
+        #edf7ff 0%,
+        #ffffff 50%,
+        #eaf8ef 100%
     );
 }
 
 .block-container {
     max-width: 1600px;
     padding-top: 1rem;
+    padding-bottom: 2rem;
 }
 
 .hero {
@@ -143,49 +157,38 @@ st.markdown("""
         #075c91,
         #087c53
     );
-
-    padding: 28px;
+    padding: 28px 15px;
     border-radius: 16px;
     text-align: center;
     color: white;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
 }
 
 .hero h1 {
     color: white;
-    font-size: 36px;
+    font-size: clamp(25px, 3vw, 36px);
     font-weight: 800;
+    margin-bottom: 8px;
 }
 
 .hero p {
     color: white;
-    font-size: 18px;
+    font-size: 17px;
     font-style: italic;
 }
 
-.hero span {
+.hero-badge {
+    display: inline-block;
     background: #279b35;
+    color: white;
     padding: 9px 20px;
     border-radius: 25px;
     font-weight: bold;
 }
 
-.panel {
-    background: white;
-    padding: 18px;
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: rgba(255,255,255,0.96);
     border-radius: 15px;
-    box-shadow: 0 3px 12px rgba(0,0,0,0.12);
-    min-height: 100%;
-}
-
-.m1-panel {
-    border: 2px solid #b5d9f2;
-    border-top: 7px solid #0874c5;
-}
-
-.m2-panel {
-    border: 2px solid #b5e4c8;
-    border-top: 7px solid #07834d;
 }
 
 .m1-header {
@@ -193,8 +196,9 @@ st.markdown("""
     color: white;
     padding: 17px;
     border-radius: 10px;
-    font-size: 25px;
-    font-weight: bold;
+    font-size: 23px;
+    font-weight: 800;
+    margin-bottom: 15px;
 }
 
 .m2-header {
@@ -202,8 +206,15 @@ st.markdown("""
     color: white;
     padding: 17px;
     border-radius: 10px;
-    font-size: 25px;
-    font-weight: bold;
+    font-size: 23px;
+    font-weight: 800;
+    margin-bottom: 15px;
+}
+
+.panel-subtitle {
+    font-size: 13px;
+    font-weight: 500;
+    font-style: italic;
 }
 
 .section-m1 {
@@ -211,8 +222,8 @@ st.markdown("""
     color: #073f79;
     padding: 10px;
     border-radius: 8px;
-    font-weight: bold;
-    margin-top: 12px;
+    font-weight: 800;
+    margin: 12px 0;
 }
 
 .section-m2 {
@@ -220,16 +231,16 @@ st.markdown("""
     color: #07543b;
     padding: 10px;
     border-radius: 8px;
-    font-weight: bold;
-    margin-top: 12px;
+    font-weight: 800;
+    margin: 12px 0;
 }
 
 div.stButton > button {
     width: 100%;
-    height: 52px;
+    min-height: 52px;
     border-radius: 10px;
-    font-weight: bold;
-    font-size: 16px;
+    font-size: 15px;
+    font-weight: 800;
     color: white;
     background: linear-gradient(90deg,#064b91,#0784c9);
     border: none;
@@ -247,7 +258,7 @@ div.stButton > button:hover {
     text-align: center;
     padding: 18px;
     color: #063f7e;
-    margin-top: 12px;
+    margin-top: 15px;
 }
 
 .result-m2 {
@@ -257,20 +268,21 @@ div.stButton > button:hover {
     text-align: center;
     padding: 18px;
     color: #08643e;
-    margin-top: 12px;
+    margin-top: 15px;
 }
 
 .result-value {
     font-size: 38px;
     font-weight: 900;
+    line-height: 1.4;
 }
 
 .footer {
     background: white;
-    padding: 15px;
+    padding: 17px;
     border-radius: 12px;
     text-align: center;
-    margin-top: 20px;
+    margin-top: 22px;
     border: 1px solid #d5e5ed;
 }
 
@@ -291,7 +303,7 @@ st.markdown("""
 Machine Learning-Based Prediction of Concrete Compressive Strength
 </p>
 
-<span>
+<span class="hero-badge">
 Optimized XGBoost Models | M1 and M2
 </span>
 
@@ -300,14 +312,14 @@ Optimized XGBoost Models | M1 and M2
 
 
 # ============================================================
-# TWO-PANEL LAYOUT
+# TWO-PANEL INTERFACE
 # ============================================================
 
 panel1, panel2 = st.columns(2, gap="large")
 
 
 # ============================================================
-# MODEL 1 - CONVENTIONAL MIX DESIGN
+# MODEL 1: CONVENTIONAL MIX DESIGN
 # ============================================================
 
 with panel1:
@@ -317,12 +329,13 @@ with panel1:
         st.markdown("""
         <div class="m1-header">
         🧱 MODEL 1 (M1)
-        <br>
-        <small>Conventional Concrete Mix-Design Parameters</small>
+        <div class="panel-subtitle">
+        Conventional Concrete Mix-Design Parameters
+        </div>
         </div>
 
         <div class="section-m1">
-        🧪 Input Parameters
+        🧪 INPUT PARAMETERS
         </div>
         """, unsafe_allow_html=True)
 
@@ -335,6 +348,7 @@ with panel1:
                 min_value=0.0,
                 value=0.40,
                 step=0.01,
+                format="%.2f",
                 key="m1_wb"
             )
 
@@ -391,7 +405,7 @@ with panel1:
         st.markdown("<br>", unsafe_allow_html=True)
 
         predict_m1 = st.button(
-            "▦  PREDICT COMPRESSIVE STRENGTH — M1",
+            "▦ PREDICT COMPRESSIVE STRENGTH — M1",
             key="predict_m1"
         )
 
@@ -399,36 +413,37 @@ with panel1:
 
             if models_loaded:
 
-                try:
+                m1_values = [
+                    m1_wb,
+                    m1_opc,
+                    m1_rha,
+                    m1_ca,
+                    m1_fa,
+                    m1_sp,
+                    m1_age
+                ]
 
-                    m1_values = [
-                        m1_wb,
-                        m1_opc,
-                        m1_rha,
-                        m1_ca,
-                        m1_fa,
-                        m1_sp,
-                        m1_age
-                    ]
+                try:
 
                     result_m1 = predict_strength(
                         model_m1,
                         m1_values,
-                        M1_FEATURES
+                        M1_FEATURES,
+                        "M1"
                     )
 
                     st.session_state["m1_result"] = result_m1
 
-                except Exception as e:
+                except Exception as error:
 
-                    st.error(f"M1 prediction error: {e}")
+                    st.error(f"M1 prediction error: {error}")
 
         if "m1_result" in st.session_state:
 
             st.markdown(f"""
             <div class="result-m1">
 
-            <div style="font-size:20px;font-weight:bold;">
+            <div style="font-size:19px;font-weight:800;">
             ✓ Predicted Compressive Strength
             </div>
 
@@ -444,7 +459,7 @@ with panel1:
             st.markdown("""
             <div class="result-m1">
 
-            <div style="font-size:20px;font-weight:bold;">
+            <div style="font-size:19px;font-weight:800;">
             Predicted Compressive Strength
             </div>
 
@@ -457,7 +472,7 @@ with panel1:
 
 
 # ============================================================
-# MODEL 2 - MIX DESIGN + RHA CHARACTERISTICS
+# MODEL 2: MIX DESIGN + RHA CHARACTERISTICS
 # ============================================================
 
 with panel2:
@@ -467,8 +482,9 @@ with panel2:
         st.markdown("""
         <div class="m2-header">
         ⚛ MODEL 2 (M2)
-        <br>
-        <small>Mix-Design Parameters + RHA Material Characteristics</small>
+        <div class="panel-subtitle">
+        Mix-Design Parameters + RHA Material Characteristics
+        </div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -482,7 +498,7 @@ with panel2:
 
             st.markdown("""
             <div class="section-m2">
-            🧪 A. Mix Proportions
+            🧪 A. MIX PROPORTIONS
             </div>
             """, unsafe_allow_html=True)
 
@@ -491,6 +507,7 @@ with panel2:
                 min_value=0.0,
                 value=0.40,
                 step=0.01,
+                format="%.2f",
                 key="m2_wb"
             )
 
@@ -543,14 +560,14 @@ with panel2:
             )
 
         # ----------------------------------------------------
-        # B. RHA MATERIAL CHARACTERISTICS
+        # B. RHA CHARACTERISTICS
         # ----------------------------------------------------
 
         with rha_col:
 
             st.markdown("""
             <div class="section-m2">
-            🧪 B. RHA Characteristics
+            🧪 B. RHA CHARACTERISTICS
             </div>
             """, unsafe_allow_html=True)
 
@@ -613,7 +630,7 @@ with panel2:
         st.markdown("<br>", unsafe_allow_html=True)
 
         predict_m2 = st.button(
-            "▦  PREDICT COMPRESSIVE STRENGTH — M2",
+            "▦ PREDICT COMPRESSIVE STRENGTH — M2",
             key="predict_m2"
         )
 
@@ -621,43 +638,44 @@ with panel2:
 
             if models_loaded:
 
-                try:
+                m2_values = [
+                    m2_wb,
+                    m2_opc,
+                    m2_rha,
+                    m2_ca,
+                    m2_fa,
+                    m2_sp,
+                    m2_age,
+                    m2_cao,
+                    m2_sio2,
+                    m2_al2o3,
+                    m2_fe2o3,
+                    m2_mgo,
+                    m2_loi,
+                    m2_bet
+                ]
 
-                    m2_values = [
-                        m2_wb,
-                        m2_opc,
-                        m2_rha,
-                        m2_ca,
-                        m2_fa,
-                        m2_sp,
-                        m2_age,
-                        m2_cao,
-                        m2_sio2,
-                        m2_al2o3,
-                        m2_fe2o3,
-                        m2_mgo,
-                        m2_loi,
-                        m2_bet
-                    ]
+                try:
 
                     result_m2 = predict_strength(
                         model_m2,
                         m2_values,
-                        M2_FEATURES
+                        M2_FEATURES,
+                        "M2"
                     )
 
                     st.session_state["m2_result"] = result_m2
 
-                except Exception as e:
+                except Exception as error:
 
-                    st.error(f"M2 prediction error: {e}")
+                    st.error(f"M2 prediction error: {error}")
 
         if "m2_result" in st.session_state:
 
             st.markdown(f"""
             <div class="result-m2">
 
-            <div style="font-size:20px;font-weight:bold;">
+            <div style="font-size:19px;font-weight:800;">
             ✓ Predicted Compressive Strength
             </div>
 
@@ -673,7 +691,7 @@ with panel2:
             st.markdown("""
             <div class="result-m2">
 
-            <div style="font-size:20px;font-weight:bold;">
+            <div style="font-size:19px;font-weight:800;">
             Predicted Compressive Strength
             </div>
 
@@ -694,23 +712,20 @@ st.markdown("""
 
 🌍 <b>Sustainable Construction for a Greener Future</b>
 
-&nbsp; | &nbsp;
+<br><br>
 
-📊 <b>RHA Concrete Research Application</b>
+📊 RHA Concrete Research Application
 
-&nbsp; | &nbsp;
+<br>
 
-M1: Conventional Mix Design
-
-&nbsp; | &nbsp;
-
+M1: Conventional Mix Design |
 M2: Mix Design + RHA Characteristics
 
 <br><br>
 
 <small>
-Predictions are estimates and should be interpreted within
-the training data range and model limitations.
+Predictions are model estimates and should be interpreted
+within the range and limitations of the training dataset.
 </small>
 
 </div>
